@@ -69,7 +69,7 @@ download_gstreamer() {
     if [[ -f "$tarball" ]] && [[ "$FORCE" == false ]]; then
         info "Tarball already downloaded: $tarball"
     else
-        info "Downloading GStreamer ${GSTREAMER_VERSION} for Android (~940 MB)..."
+        info "Downloading GStreamer ${GSTREAMER_VERSION} for Android (~970 MB)..."
         curl -L --progress-bar -o "$tarball" "$GSTREAMER_URL"
     fi
 
@@ -88,7 +88,10 @@ download_gstreamer() {
 patch_la_files() {
     info "Patching .la files (fixing libdir paths)..."
 
-    local old_prefix="/home/nirbheek/projects/repos/cerbero.git/1.28/build/dist/android_universal"
+    local old_prefixes=(
+        "/home/nirbheek/projects/repos/cerbero.git/1.28/build/dist/android_universal"
+        "/home/matt/Projects/gst/cerbero-1.28/build/dist/android_universal"
+    )
     local count=0
 
     for abi in "${GST_ABIS[@]}"; do
@@ -97,11 +100,14 @@ patch_la_files() {
 
         local new_prefix="${DEST_DIR}/${abi}"
         while IFS= read -r -d '' la_file; do
-            if grep -q "$old_prefix" "$la_file" 2>/dev/null; then
-                sed -i.bak "s|${old_prefix}/${abi}|${new_prefix}|g" "$la_file"
-                rm -f "${la_file}.bak"
-                count=$((count + 1))
-            fi
+            for old_prefix in "${old_prefixes[@]}"; do
+                if grep -q "$old_prefix" "$la_file" 2>/dev/null; then
+                    sed -i.bak "s|${old_prefix}/${abi}|${new_prefix}|g" "$la_file"
+                    rm -f "${la_file}.bak"
+                    count=$((count + 1))
+                    break
+                fi
+            done
         done < <(find "$abi_dir" -name "*.la" -print0)
     done
 

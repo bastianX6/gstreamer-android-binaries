@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-info()  { printf "\033[1;34m==>\033[0m %s\n" "$*"; }
+info()  { printf "\033[1;34m==>\033[0m %s\n" "$*" >&2; }
 error() { printf "\033[1;31mERROR:\033[0m %s\n" "$*" >&2; exit 1; }
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

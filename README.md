@@ -15,7 +15,7 @@ The binaries are consumed by the [multiview-tv-android](https://github.com/basti
 
 | Component | Version |
 |---|---|
-| GStreamer | 1.28.3 |
+| GStreamer | 1.28.9 |
 | Android NDK | 30.0.14904198 |
 | APP_PLATFORM | android-29 |
 | APP_STL | c++_shared |
@@ -50,7 +50,7 @@ repositories {
 }
 
 dependencies {
-    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.3.3@zip")
+    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.1@zip")
 }
 ```
 
@@ -68,7 +68,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.3.3@zip'
+    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.1@zip'
 }
 ```
 
@@ -78,12 +78,12 @@ To publish the package, run `scripts/publish_maven_package.sh` with `GITHUB_TOKE
 
 ### Option B — Release zip (fallback)
 
-Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.3.3.zip` asset plus its `.sha256` from the `1.28.3.3` release, then extract it as described in [Usage](#usage).
+Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.9.1.zip` asset plus its `.sha256` from the `1.28.9.1` release, then extract it as described in [Usage](#usage).
 
 ## Building
 
 ```bash
-# 1. Download and patch the GStreamer SDK (~940 MB)
+# 1. Download and patch the GStreamer SDK (~970 MB)
 scripts/download_gstreamer_sdk.sh
 
 # 2. Build .so for all 3 ABIs
@@ -100,7 +100,7 @@ scripts/publish_github_release.sh
 
 ```
 gstreamer-android-binaries/
-  VERSION                   # e.g. "1.28.3.1"
+  VERSION                   # e.g. "1.28.9.1"
   config/
     gstreamer.env           # Pinned versions
     plugins.mk              # GStreamer plugin list
