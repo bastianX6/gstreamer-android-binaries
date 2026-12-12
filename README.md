@@ -30,6 +30,56 @@ Download the latest release asset and extract it. The zip contains:
 - `assets/` — SSL certs, fontconfig
 - `versions.txt` — Build metadata
 
+## Android consumption
+
+### Option A — Maven (recommended)
+
+Add the GitHub Packages repository and the prebuilt dependency:
+
+**Kotlin DSL (`build.gradle.kts`):**
+
+```kotlin
+repositories {
+    maven {
+        url = uri("https://maven.pkg.github.com/bastianX6/gstreamer-android-binaries")
+        credentials {
+            username = System.getenv("GITHUB_ACTOR")
+            password = System.getenv("GITHUB_TOKEN")
+        }
+    }
+}
+
+dependencies {
+    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.3.3@zip")
+}
+```
+
+**Groovy (`build.gradle`):**
+
+```groovy
+repositories {
+    maven {
+        url 'https://maven.pkg.github.com/bastianX6/gstreamer-android-binaries'
+        credentials {
+            username = System.getenv('GITHUB_ACTOR')
+            password = System.getenv('GITHUB_TOKEN')
+        }
+    }
+}
+
+dependencies {
+    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.3.3@zip'
+}
+```
+
+> **Note:** GitHub Packages requires authentication with `read:packages` scope even for public repositories (requests without a token fail with 401/403). Never commit tokens to the repo — use `gradle.properties`, environment variables, or CI secrets instead.
+
+To publish the package, run `scripts/publish_maven_package.sh` with `GITHUB_TOKEN` (or `GH_PACKAGES_TOKEN`) set.
+
+### Option B — Release zip (fallback)
+
+Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.3.3.zip` asset plus its `.sha256` from the `1.28.3.3` release, then extract it as described in [Usage](#usage).
+
 ## Building
 
 ```bash
