@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "meta/muse-spark-1.3-contributor#medium",
+  "agents": {
+    "triage": { "model": "meta/muse-spark-1.3-contributor#minimal" },
+    "planner": { "model": "meta/muse-spark-1.3-contributor#minimal" },
+    "explorer": { "model": "meta/muse-spark-1.3-contributor#low" },
+    "executor-light": { "model": "meta/muse-spark-1.3-contributor#medium" },
+    "executor-heavy": { "model": "meta/muse-spark-1.3-contributor#high" }
+  }
+}
