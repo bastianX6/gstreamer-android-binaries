@@ -9,7 +9,7 @@ This repository builds and publishes `libgstreamer_android.so` for three Android
 - `armeabi-v7a`
 - `x86_64`
 
-The binaries are consumed by the [multiview-tv-android](https://github.com/bastianX6/multiview-tv-android) project to avoid building GStreamer from source on every CI run.
+The binaries avoid building GStreamer from source on every CI run.
 
 ## Versions
 
