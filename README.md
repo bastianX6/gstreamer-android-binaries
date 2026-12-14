@@ -50,7 +50,7 @@ repositories {
 }
 
 dependencies {
-    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.1@zip")
+    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.2@zip")
 }
 ```
 
@@ -68,7 +68,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.1@zip'
+    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.9.2@zip'
 }
 ```
 
@@ -78,7 +78,7 @@ To publish the package, run `scripts/publish_maven_package.sh` with `GITHUB_TOKE
 
 ### Option B — Release zip (fallback)
 
-Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.9.1.zip` asset plus its `.sha256` from the `1.28.9.1` release, then extract it as described in [Usage](#usage).
+Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.9.2.zip` asset plus its `.sha256` from the `1.28.9.2` release, then extract it as described in [Usage](#usage).
 
 ## Building
 
