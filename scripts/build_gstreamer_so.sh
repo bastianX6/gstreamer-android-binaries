@@ -254,7 +254,12 @@ G_IO_MODULES: ${G_IO_MODULES}
 BuildDate: $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 EOF
 
-    # Copy headers (architecture-independent, from arm64)
+    # Copy headers (architecture-independent, single copy from arm64).
+    # NOTE: public headers under sdk/<abi>/include are arch-independent, so a
+    # single copy serves all ABIs. Verified: sdk/arm64 glibconfig ==
+    # sdk/x86_64 (both LP64, same sha256), so arm64 headers are also valid for
+    # x86_64; only 32-bit ABIs differ (ILP32 vs LP64, see per-ABI glibconfig
+    # below) — full per-ABI include trees are intentionally out of scope.
     if [[ -d "${GST_DIR}/arm64/include" ]]; then
         info "Copying headers from sdk/arm64/include..."
         rm -rf "${ARTIFACTS_DIR}/include"
@@ -262,13 +267,33 @@ EOF
         info "Headers: $(find "${ARTIFACTS_DIR}/include" -name '*.h' | wc -l) .h files"
     fi
 
-    # Copy glibconfig.h from lib/ (not in include/, arch-independent from arm64)
+    # Shared glibconfig.h kept for backward compatibility (from arm64: correct
+    # for arm64-v8a/x86_64, WRONG for armeabi-v7a). Per-ABI copies below are
+    # authoritative — v7a consumers MUST use artifacts/armeabi-v7a/glibconfig.h.
     local glibconfig_src="${GST_DIR}/arm64/lib/glib-2.0/include/glibconfig.h"
     if [[ -f "$glibconfig_src" ]]; then
         mkdir -p "${ARTIFACTS_DIR}/include/glib-2.0/include"
         cp "$glibconfig_src" "${ARTIFACTS_DIR}/include/glib-2.0/include/glibconfig.h"
-        info "Copied glibconfig.h"
+        info "Copied glibconfig.h (shared, arm64)"
     fi
+
+    # Copy glibconfig.h per ABI: arch-dependent (LP64 arm64/x86_64 vs ILP32
+    # armv7: gint64/gsize widths, GINT64 modifiers, GPOINTER_TO_INT). Minimal
+    # layout: one file per ABI next to its .so; consumers add
+    # artifacts/<abi>/ to their include path or copy it over the shared one.
+    local abi gst_dir glibconfig_abi_src
+    IFS=' ' read -ra ABI_LIST <<< "${ABIS:-arm64-v8a armeabi-v7a x86_64}"
+    for abi in "${ABI_LIST[@]}"; do
+        gst_dir=$(abi_to_gst_dir "$abi")
+        glibconfig_abi_src="${GST_DIR}/${gst_dir}/lib/glib-2.0/include/glibconfig.h"
+        if [[ -f "$glibconfig_abi_src" ]]; then
+            mkdir -p "${ARTIFACTS_DIR}/${abi}"
+            cp "$glibconfig_abi_src" "${ARTIFACTS_DIR}/${abi}/glibconfig.h"
+            info "[${abi}] Copied glibconfig.h"
+        else
+            warn "[${abi}] glibconfig.h not found at ${glibconfig_abi_src}"
+        fi
+    done
 
     info "Generated versions.txt"
 }
