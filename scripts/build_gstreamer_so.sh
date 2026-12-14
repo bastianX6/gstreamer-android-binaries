@@ -173,6 +173,12 @@ ANDROID_MK
     local libs_out="${tmp_dir}/libs"
     mkdir -p "$libs_out"
 
+    # NOTE: APP_LDFLAGS in config/Application.mk is NOT sufficient on its own:
+    # GStreamer's gstreamer-1.0.mk links via $(TARGET_CXX) $(GLOBAL_LDFLAGS)
+    # $(TARGET_LDFLAGS), bypassing NDK_APP_LDFLAGS (where APP_LDFLAGS ends up
+    # for standard modules). Pass TARGET_LDFLAGS explicitly so every ABI gets
+    # 16KB pages (LOAD Align 0x4000). Verified: without this, armeabi-v7a
+    # stays at 0x1000 even with APP_LDFLAGS set.
     info "[${abi}] Running ndk-build..."
     "$NDK_BUILD" \
         NDK_PROJECT_PATH="$tmp_dir" \
@@ -180,6 +186,7 @@ ANDROID_MK
         NDK_LIBS_OUT="$libs_out" \
         APP_ABI="$abi" \
         APP_BUILD_SCRIPT="$tmp_android_mk" \
+        TARGET_LDFLAGS="-Wl,-z,max-page-size=16384" \
         GSTREAMER_ROOT_ANDROID="${GST_DIR}" \
         V=0 \
         -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)" \
