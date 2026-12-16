@@ -5,8 +5,36 @@
 # strips debug symbols, and saves output to artifacts/<abi>/.
 #
 # Usage:
-#   scripts/build_gstreamer_so.sh          # all ABIs from config
-#   scripts/build_gstreamer_so.sh --force  # rebuild even if artifacts exist
+#   scripts/build_gstreamer_so.sh                 # all ABIs from config
+#   scripts/build_gstreamer_so.sh --force         # rebuild even if artifacts exist
+#   scripts/build_gstreamer_so.sh --force --abi arm64-v8a
+#   scripts/build_gstreamer_so.sh --abi arm64-v8a,armeabi-v7a
+#
+# Options:
+#   --force          Rebuild even if artifacts/<abi>/libgstreamer_android.so exists.
+#   --abi <abi>      Build only the given ABI (repeatable; comma-separated lists
+#                    allowed, e.g. --abi arm64-v8a,armeabi-v7a). The ABIS
+#                    environment variable overrides config/gstreamer.env the same
+#                    way. Default: all ABIs from config/gstreamer.env.
+#
+# Optional MTV plugin overlay (LOCAL builds only — never commit the result, and
+# never bump VERSION for it; see AGENTS.md: a new VERSION must be published):
+#   MTV_PLUGINS_OVERLAY_ROOT  Root dir containing <abi>/ subdirs, e.g.
+#                             ~/DEV/personal/mtv-gstreamer-plugins/build/android.
+#                             Each <abi>/ must provide
+#                             lib/gstreamer-1.0/libgstmtvandroidmedia.{a,la} and
+#                             share/gst-android/ndk-build/<plugin>/*.java.
+#   MTV_EXTRA_PLUGINS         Extra GSTREAMER_PLUGINS entries appended after
+#                             config/plugins.mk (default: "mtvandroidmedia" when
+#                             MTV_PLUGINS_OVERLAY_ROOT is set, empty otherwise).
+#                             When set, per ABI the overlay .a/.la must exist
+#                             (fatal otherwise), -L<overlay>/lib/gstreamer-1.0 is
+#                             appended to GSTREAMER_EXTRA_LIBS so libtool finds
+#                             libgstmtvandroidmedia.la (only -L flags go there:
+#                             GSTREAMER_EXTRA_LIBS also feeds WHOLE_AR), and the
+#                             overlay Java sources are copied into the generated
+#                             java tree before harvesting into artifacts/java.
+#                             When unset, the build is exactly as before.
 #
 # Prerequisites:
 #   - sdk/ must exist (run scripts/download_gstreamer_sdk.sh first)
@@ -34,22 +62,65 @@ APPLICATION_MK="${REPO_ROOT}/config/Application.mk"
 [[ -f "$PLUGINS_MK" ]] || error "Plugins file not found: $PLUGINS_MK"
 [[ -f "$APPLICATION_MK" ]] || error "Application.mk not found: $APPLICATION_MK"
 
+# Env ABIS override wins over config/gstreamer.env (captured before sourcing).
+ABIS_ENV_OVERRIDE="${ABIS:-}"
+
 source "$CONFIG_FILE"
+
+if [[ -n "$ABIS_ENV_OVERRIDE" ]]; then
+    ABIS="$ABIS_ENV_OVERRIDE"
+fi
+
+# MTV plugin overlay defaults: extra plugins default to "mtvandroidmedia" only
+# when an overlay root is set; otherwise empty (build is exactly as before).
+MTV_PLUGINS_OVERLAY_ROOT="${MTV_PLUGINS_OVERLAY_ROOT:-}"
+if [[ -n "$MTV_PLUGINS_OVERLAY_ROOT" && -z "${MTV_EXTRA_PLUGINS:-}" ]]; then
+    MTV_EXTRA_PLUGINS="mtvandroidmedia"
+else
+    MTV_EXTRA_PLUGINS="${MTV_EXTRA_PLUGINS:-}"
+fi
 
 GST_DIR="${REPO_ROOT}/sdk"
 ARTIFACTS_DIR="${REPO_ROOT}/artifacts"
 BUILD_DIR="${REPO_ROOT}/.build-tmp"
 
 FORCE=false
+ABI_FILTER=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --force) FORCE=true; shift ;;
+        --abi)
+            [[ $# -ge 2 ]] || error "--abi requires an argument"
+            ABI_FILTER+=("$2"); shift 2 ;;
+        --abi=*)
+            ABI_FILTER+=("${1#--abi=}"); shift ;;
         -h|--help)
-            echo "Usage: $0 [--force]"
+            echo "Usage: $0 [--force] [--abi <abi>]"
+            echo "  --abi is repeatable and accepts comma-separated lists."
+            echo "  ABIS env var also overrides config/gstreamer.env."
             exit 0 ;;
         *) error "Unknown option: $1" ;;
     esac
 done
+
+# --abi wins over ABIS (env or config). Default unchanged when not given.
+if [[ ${#ABI_FILTER[@]} -gt 0 ]]; then
+    ABIS_SELECTED=()
+    for abi_arg in "${ABI_FILTER[@]}"; do
+        IFS=',' read -ra ABI_PARTS <<< "$abi_arg"
+        for abi_part in "${ABI_PARTS[@]}"; do
+            abi_part="$(echo "$abi_part" | xargs)"
+            [[ -n "$abi_part" ]] && ABIS_SELECTED+=("$abi_part")
+        done
+    done
+    [[ ${#ABIS_SELECTED[@]} -gt 0 ]] || error "--abi given but no ABI parsed"
+    ABIS="${ABIS_SELECTED[*]}"
+fi
+
+if [[ -n "$MTV_PLUGINS_OVERLAY_ROOT" ]]; then
+    [[ -d "$MTV_PLUGINS_OVERLAY_ROOT" ]] || error "MTV overlay root not found: $MTV_PLUGINS_OVERLAY_ROOT"
+    info "MTV plugins overlay: ${MTV_PLUGINS_OVERLAY_ROOT} (extra plugins: ${MTV_EXTRA_PLUGINS:-<none>})"
+fi
 
 # ---------------------------------------------------------------------------
 # Map NDK ABI to GStreamer SDK directory
@@ -105,6 +176,16 @@ build_so_for_abi() {
 
     [[ -d "$gst_root" ]] || error "GStreamer SDK not found at ${gst_root}. Run scripts/download_gstreamer_sdk.sh first."
 
+    # MTV overlay: verify per-ABI static lib + libtool file exist (fail clearly).
+    overlay_extra_lib_path=""
+    if [[ -n "${MTV_PLUGINS_OVERLAY_ROOT:-}" ]]; then
+        overlay_extra_lib_path="${MTV_PLUGINS_OVERLAY_ROOT}/${abi}/lib/gstreamer-1.0"
+        [[ -f "${overlay_extra_lib_path}/libgstmtvandroidmedia.a" ]] || \
+            error "[${abi}] MTV overlay static lib missing: ${overlay_extra_lib_path}/libgstmtvandroidmedia.a"
+        [[ -f "${overlay_extra_lib_path}/libgstmtvandroidmedia.la" ]] || \
+            error "[${abi}] MTV overlay libtool file missing: ${overlay_extra_lib_path}/libgstmtvandroidmedia.la"
+    fi
+
     if [[ -f "$out_so" ]] && [[ "$FORCE" == false ]]; then
         info "[${abi}] Already built ($(du -h "$out_so" | cut -f1)). Use --force to rebuild."
         return 0
@@ -156,11 +237,24 @@ ANDROID_MK
     # Append the full plugins.mk content
     cat "$PLUGINS_MK" >> "$tmp_android_mk"
 
+    # MTV overlay: extra plugins appended AFTER config/plugins.mk so the stock
+    # list is untouched. -L only (GSTREAMER_EXTRA_LIBS also feeds WHOLE_AR).
+    if [[ -n "${MTV_EXTRA_PLUGINS:-}" ]]; then
+        printf '\nGSTREAMER_PLUGINS += %s\n' "${MTV_EXTRA_PLUGINS}" >> "$tmp_android_mk"
+    fi
+
+    # NOTE: overlay_extra_lib_path is empty when no overlay is set, keeping
+    # GSTREAMER_EXTRA_LIBS byte-for-byte as before in that case.
+    local overlay_extra_libs=""
+    if [[ -n "$overlay_extra_lib_path" ]]; then
+        overlay_extra_libs=" -L${overlay_extra_lib_path}"
+    fi
+
     cat >> "$tmp_android_mk" <<ANDROID_MK
 
 G_IO_MODULES         := ${G_IO_MODULES}
 GSTREAMER_EXTRA_DEPS := ${GSTREAMER_EXTRA_DEPS}
-GSTREAMER_EXTRA_LIBS := ${GSTREAMER_EXTRA_LIBS}
+GSTREAMER_EXTRA_LIBS := ${GSTREAMER_EXTRA_LIBS}${overlay_extra_libs}
 
 GSTREAMER_JAVA_SRC_DIR    := ${tmp_dir}/java
 GSTREAMER_ASSETS_DIR      := ${tmp_dir}/assets
@@ -207,6 +301,12 @@ ANDROID_MK
     mkdir -p "$out_dir"
     cp "$generated_so" "$out_so"
 
+    # Unstripped debug copy (before stripping below mutates $out_so in place).
+    local debug_dir="${REPO_ROOT}/artifacts-debug/${abi}"
+    mkdir -p "$debug_dir"
+    cp "$generated_so" "${debug_dir}/libgstreamer_android.so"
+    info "[${abi}] Saved unstripped debug copy: ${debug_dir}/libgstreamer_android.so"
+
     # Strip — try llvm-objcopy first (tolerant of malformed ELF sections)
     local objcopy_tool="${NDK_DIR}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-objcopy"
     local strip_tool="${NDK_DIR}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
@@ -224,6 +324,23 @@ ANDROID_MK
     local final_size
     final_size=$(du -h "$out_so" | cut -f1)
     info "[${abi}] Saved: ${out_so} (${final_size})"
+
+    # MTV overlay Java: GSTREAMER_PLUGINS_CLASSES only wildcards single
+    # $(GSTREAMER_NDK_BUILD_PATH)/$(plugin)/*.java dirs, so overlay sources are
+    # copied into the generated java tree BEFORE harvesting into artifacts/java.
+    if [[ -n "${MTV_PLUGINS_OVERLAY_ROOT:-}" && -n "${MTV_EXTRA_PLUGINS:-}" ]]; then
+        local overlay_java_dir mtv_plugin
+        for mtv_plugin in ${MTV_EXTRA_PLUGINS}; do
+            overlay_java_dir="${MTV_PLUGINS_OVERLAY_ROOT}/${abi}/share/gst-android/ndk-build/${mtv_plugin}"
+            if ls "$overlay_java_dir"/*.java >/dev/null 2>&1; then
+                mkdir -p "${tmp_dir}/java/org/freedesktop/gstreamer/${mtv_plugin}"
+                cp "$overlay_java_dir"/*.java "${tmp_dir}/java/org/freedesktop/gstreamer/${mtv_plugin}/"
+                info "[${abi}] Copied overlay java for ${mtv_plugin}"
+            else
+                warn "[${abi}] Overlay java not found: ${overlay_java_dir}/*.java"
+            fi
+        done
+    fi
 
     # Copy Java sources and assets
     if [[ -d "${tmp_dir}/java" ]] && [[ "$(ls -A "${tmp_dir}/java" 2>/dev/null)" ]]; then
@@ -253,6 +370,22 @@ ABIs: ${ABIS}
 G_IO_MODULES: ${G_IO_MODULES}
 BuildDate: $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 EOF
+
+    # Local-build marker: MTV overlay builds are NOT publishable (VERSION
+    # untouched). Record the overlay root + version for traceability.
+    if [[ -n "${MTV_PLUGINS_OVERLAY_ROOT:-}" ]]; then
+        local overlay_manifest="${MTV_PLUGINS_OVERLAY_ROOT}/MANIFEST.txt"
+        local overlay_version="unknown"
+        if [[ -f "$overlay_manifest" ]]; then
+            overlay_version="$(grep -E '^version:' "$overlay_manifest" | head -1 | sed 's/^version:[[:space:]]*//')"
+            [[ -n "$overlay_version" ]] || overlay_version="unknown"
+        fi
+        cat >> "$versions_file" <<EOF
+MTV plugins overlay: ${MTV_PLUGINS_OVERLAY_ROOT}
+MTV plugins overlay version: ${overlay_version}
+EOF
+        info "Marked local MTV overlay build (${overlay_version}) in versions.txt"
+    fi
 
     # Copy headers (architecture-independent, single copy from arm64).
     # NOTE: public headers under sdk/<abi>/include are arch-independent, so a
