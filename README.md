@@ -89,8 +89,12 @@ scripts/download_gstreamer_sdk.sh
 # 2. Build .so for all 3 ABIs
 scripts/build_gstreamer_so.sh
 
-# 2a. Local build with the MTV clone plugin overlay (NOT publishable, VERSION
-#     untouched — local testing only):
+# 2a. Build with the MTV plugin overlay. An overlay build IS publishable when
+#     MTV_PLUGINS_OVERLAY_ROOT points at a clean checkout of
+#     mtv-gstreamer-plugins at a pinned tag (e.g. mtvandroidmedia-1.28.9-mtv.1)
+#     and versions.txt records the plugin tag/SHA (the build script appends
+#     `git rev-parse HEAD` when missing). Any other overlay build is local
+#     testing only — VERSION untouched:
 #   MTV_PLUGINS_OVERLAY_ROOT=$HOME/DEV/personal/mtv-gstreamer-plugins/build/android \
 #     scripts/build_gstreamer_so.sh --force --abi arm64-v8a,armeabi-v7a
 # Optional envs: MTV_PLUGINS_OVERLAY_ROOT (<abi>/ overlay root),

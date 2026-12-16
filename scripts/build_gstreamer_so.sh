@@ -17,8 +17,14 @@
 #                    environment variable overrides config/gstreamer.env the same
 #                    way. Default: all ABIs from config/gstreamer.env.
 #
-# Optional MTV plugin overlay (LOCAL builds only — never commit the result, and
-# never bump VERSION for it; see AGENTS.md: a new VERSION must be published):
+# Optional MTV plugin overlay. An overlay build IS publishable when
+# MTV_PLUGINS_OVERLAY_ROOT points at a clean checkout of mtv-gstreamer-plugins
+# at a pinned tag (e.g. mtvandroidmedia-1.28.9-mtv.1; clean = clean git working
+# tree at that tag) and versions.txt records the plugin tag/SHA (the script
+# appends `git rev-parse HEAD` of the overlay checkout when not already
+# recorded). Any other overlay build (dirty tree, unpinned HEAD, build output
+# from a checkout that is not at a tag) is for local testing only — never bump
+# VERSION for it (see AGENTS.md: a new VERSION must be published):
 #   MTV_PLUGINS_OVERLAY_ROOT  Root dir containing <abi>/ subdirs, e.g.
 #                             ~/DEV/personal/mtv-gstreamer-plugins/build/android.
 #                             Each <abi>/ must provide
@@ -371,8 +377,10 @@ G_IO_MODULES: ${G_IO_MODULES}
 BuildDate: $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 EOF
 
-    # Local-build marker: MTV overlay builds are NOT publishable (VERSION
-    # untouched). Record the overlay root + version for traceability.
+    # Record overlay provenance in versions.txt. An overlay build is
+    # publishable only from a clean mtv-gstreamer-plugins checkout at a
+    # pinned tag with the plugin tag/SHA recorded below; otherwise it is a
+    # local-testing build and VERSION must stay untouched.
     if [[ -n "${MTV_PLUGINS_OVERLAY_ROOT:-}" ]]; then
         local overlay_manifest="${MTV_PLUGINS_OVERLAY_ROOT}/MANIFEST.txt"
         local overlay_version="unknown"
@@ -384,7 +392,20 @@ EOF
 MTV plugins overlay: ${MTV_PLUGINS_OVERLAY_ROOT}
 MTV plugins overlay version: ${overlay_version}
 EOF
-        info "Marked local MTV overlay build (${overlay_version}) in versions.txt"
+        # Append the plugin checkout SHA/tag if not already recorded.
+        # `git -C` searches upward from the overlay root, so this also works
+        # when the root is a build/ subdir inside the plugin checkout.
+        if ! grep -q '^MTV plugins overlay git SHA:' "$versions_file"; then
+            local overlay_sha="unknown"
+            local overlay_tag="unknown"
+            overlay_sha="$(git -C "${MTV_PLUGINS_OVERLAY_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)"
+            overlay_tag="$(git -C "${MTV_PLUGINS_OVERLAY_ROOT}" describe --tags --exact-match HEAD 2>/dev/null || git -C "${MTV_PLUGINS_OVERLAY_ROOT}" describe --tags --always 2>/dev/null || echo unknown)"
+            cat >> "$versions_file" <<EOF
+MTV plugins overlay git SHA: ${overlay_sha}
+MTV plugins overlay git tag: ${overlay_tag}
+EOF
+        fi
+        info "Recorded MTV overlay provenance (${overlay_version}) in versions.txt"
     fi
 
     # Copy headers (architecture-independent, single copy from arm64).
