@@ -81,7 +81,7 @@ fi
 # when an overlay root is set; otherwise empty (build is exactly as before).
 MTV_PLUGINS_OVERLAY_ROOT="${MTV_PLUGINS_OVERLAY_ROOT:-}"
 if [[ -n "$MTV_PLUGINS_OVERLAY_ROOT" && -z "${MTV_EXTRA_PLUGINS:-}" ]]; then
-    MTV_EXTRA_PLUGINS="mtvandroidmedia"
+    MTV_EXTRA_PLUGINS="mtvandroidmedia mtvamcsink"
 else
     MTV_EXTRA_PLUGINS="${MTV_EXTRA_PLUGINS:-}"
 fi
@@ -186,10 +186,13 @@ build_so_for_abi() {
     overlay_extra_lib_path=""
     if [[ -n "${MTV_PLUGINS_OVERLAY_ROOT:-}" ]]; then
         overlay_extra_lib_path="${MTV_PLUGINS_OVERLAY_ROOT}/${abi}/lib/gstreamer-1.0"
-        [[ -f "${overlay_extra_lib_path}/libgstmtvandroidmedia.a" ]] || \
-            error "[${abi}] MTV overlay static lib missing: ${overlay_extra_lib_path}/libgstmtvandroidmedia.a"
-        [[ -f "${overlay_extra_lib_path}/libgstmtvandroidmedia.la" ]] || \
-            error "[${abi}] MTV overlay libtool file missing: ${overlay_extra_lib_path}/libgstmtvandroidmedia.la"
+        local overlay_lib
+        for overlay_lib in ${MTV_OVERLAY_LIBS:-gstmtvandroidmedia gstmtvamcsink}; do
+            [[ -f "${overlay_extra_lib_path}/lib${overlay_lib}.a" ]] || \
+                error "[${abi}] MTV overlay static lib missing: ${overlay_extra_lib_path}/lib${overlay_lib}.a"
+            [[ -f "${overlay_extra_lib_path}/lib${overlay_lib}.la" ]] || \
+                error "[${abi}] MTV overlay libtool file missing: ${overlay_extra_lib_path}/lib${overlay_lib}.la"
+        done
     fi
 
     if [[ -f "$out_so" ]] && [[ "$FORCE" == false ]]; then

@@ -8,6 +8,6 @@ GSTREAMER_PLUGINS := \
     audioconvert audioresample volume \
     videoconvertscale deinterlace subparse \
     libav vpx \
-    a52dec dtsdec flac opus opusparse vorbis speex mpg123 wavpack sbc ogg \
+    flac opus opusparse vorbis speex mpg123 wavpack sbc ogg \
     videotestsrc audiotestsrc \
     androidmedia opensles
