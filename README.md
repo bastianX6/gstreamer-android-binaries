@@ -16,7 +16,7 @@ The binaries avoid building GStreamer from source on every CI run.
 | Component | Version |
 |---|---|
 | GStreamer | 1.28.10 |
-| Android NDK | 30.0.16248370 (all ABIs relinked for 1.28.10.1-mtv.1) — see `RECIPE-1.28.10.1-mtv.1.md` |
+| Android NDK | 30.0.16248370 (all ABIs relinked for 1.28.10.5-mtv.1) — see `RECIPE-1.28.10.5-mtv.1.md` |
 | APP_PLATFORM | android-29 |
 | APP_STL | c++_shared |
 
@@ -50,7 +50,7 @@ repositories {
 }
 
 dependencies {
-    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.10.1-mtv.1@zip")
+    implementation("cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.10.5-mtv.1@zip")
 }
 ```
 
@@ -68,17 +68,17 @@ repositories {
 }
 
 dependencies {
-    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.10.1-mtv.1@zip'
+    implementation 'cl.multiviewtv.gstreamer:gstreamer-android-prebuilt:1.28.10.5-mtv.1@zip'
 }
 ```
 
 > **Note:** GitHub Packages requires authentication with `read:packages` scope even for public repositories (requests without a token fail with 401/403). Never commit tokens to the repo — use `gradle.properties`, environment variables, or CI secrets instead.
 
-To publish the package, run `scripts/publish_maven_package.sh` with `GITHUB_TOKEN` (or `GH_PACKAGES_TOKEN`) set.
+To publish the package, run `scripts/publish_maven_package.sh --version <VERSION> --skip-build` with `GITHUB_TOKEN` (or `GH_PACKAGES_TOKEN`) set — after the GitHub Release, per the canonical flow in `AGENTS.md`.
 
 ### Option B — Release zip (fallback)
 
-Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.10.1-mtv.1.zip` asset plus its `.sha256` from the `1.28.10.1-mtv.1` release, then extract it as described in [Usage](#usage).
+Manual download is deprecated in favor of Maven but remains valid: grab the `gstreamer-android-1.28.10.5-mtv.1.zip` asset plus its `.sha256` from the `1.28.10.5-mtv.1` release, then extract it as described in [Usage](#usage).
 
 ## Building
 
@@ -101,12 +101,22 @@ scripts/build_gstreamer_so.sh
 # MTV_EXTRA_PLUGINS (default "mtvandroidmedia" when the overlay root is set),
 # ABIS (override the ABI list from config/gstreamer.env).
 
-# 3. Package into zip
+# 3. Package into zip (exactly once — record the SHA256 from the sidecar;
+#    never re-package afterwards, each re-zip changes the hash)
 scripts/package_release.sh
+shasum -a 256 -c dist/gstreamer-android-<VERSION>.zip.sha256
 
-# 4. Publish GitHub Release
-scripts/publish_github_release.sh
+# 4. Publish GitHub Release FIRST (deletable/recreatable). --skip-build uploads
+#    the existing dist zip + .sha256 sidecar unchanged (verified, never re-zipped)
+scripts/publish_github_release.sh --tag <VERSION> --skip-build
+
+# 5. Publish the Maven package SECOND (immutable — a version can never be
+#    reused or overwritten). Then compare local sidecar, GitHub asset digest
+#    and the Maven-downloaded zip/sha256: all three hashes must be equal.
+scripts/publish_maven_package.sh --version <VERSION> --skip-build
 ```
+
+See `AGENTS.md` ("Canonical publish flow") for the full procedure.
 
 ## Structure
 

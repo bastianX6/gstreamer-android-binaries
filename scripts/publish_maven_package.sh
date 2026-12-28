@@ -8,6 +8,11 @@
 # Auth via environment (never commit tokens):
 #   GITHUB_TOKEN | GH_PACKAGES_TOKEN | GH_TOKEN (token, required unless --dry-run)
 #   GITHUB_ACTOR | GITHUB_USER (username, default: github)
+#
+# --skip-build uploads the EXISTING dist zip and its .sha256 sidecar unchanged
+# (verified with `shasum -c`; missing sidecar or a hash mismatch is fatal, and
+# a sidecar is never generated in this mode). It never re-runs
+# package_release.sh / never re-zips.
 
 set -euo pipefail
 
@@ -30,6 +35,38 @@ VIA="mvn"
 SKIP_BUILD=false
 DRY_RUN=false
 
+sha256_of() {
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{ print $1 }'
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{ print $1 }'
+    else
+        error "No shasum/sha256sum available to verify ${1}"
+    fi
+}
+
+# Verify an existing archive against its .sha256 sidecar (used with --skip-build).
+verify_existing_archive() {
+    local archive_path="$1" checksum_path="$2"
+    [[ -f "$archive_path" ]] || error "Existing archive not found (required with --skip-build): ${archive_path}"
+    [[ -f "$checksum_path" ]] || error "Checksum sidecar not found (required with --skip-build): ${checksum_path}"
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 -c "$checksum_path" >/dev/null \
+            || error "Checksum verification failed (shasum -c): ${checksum_path} does not match ${archive_path}"
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum -c "$checksum_path" >/dev/null \
+            || error "Checksum verification failed (sha256sum -c): ${checksum_path} does not match ${archive_path}"
+    else
+        error "No shasum/sha256sum available to verify ${checksum_path}"
+    fi
+    local expected actual
+    expected="$(awk 'NR == 1 { print $1 }' "$checksum_path")"
+    actual="$(sha256_of "$archive_path")"
+    [[ -n "$expected" && "$expected" == "$actual" ]] \
+        || error "Checksum mismatch: sidecar records ${expected:-empty}, archive hashes to ${actual}"
+    info "Verified existing archive unchanged: ${archive_path} sha256=${actual}"
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version)  VERSION="$2"; shift 2 ;;
@@ -49,6 +86,13 @@ Usage:
 Defaults:
   VERSION from VERSION file, FILE dist/gstreamer-android-<VERSION>.zip,
   repo bastianX6/gstreamer-android-binaries, --via mvn.
+
+  --skip-build  Upload the existing dist zip + .sha256 sidecar unchanged
+                (verified with shasum -c; missing/mismatched sidecar is fatal
+                and no sidecar is generated). Never re-zips. Without it,
+                package_release.sh runs first.
+  --dry-run     Resolve and (with --skip-build) verify the existing zip/sidecar,
+                then exit without publishing (no auth required).
 
 Auth (env only, never commit tokens):
   GITHUB_TOKEN | GH_PACKAGES_TOKEN | GH_TOKEN, user GITHUB_ACTOR | GITHUB_USER (default github).
@@ -86,7 +130,7 @@ if [[ -z "$FILE" ]]; then
             warn "Using discovered artifact: ${FILE}"
         elif [[ "${#candidates[@]}" -gt 1 ]]; then
             error "Multiple artifacts in dist/. Pass --file explicitly."
-        elif [[ "$DRY_RUN" == true ]]; then
+        elif [[ "$DRY_RUN" == true && "$SKIP_BUILD" != true ]]; then
             FILE="${ROOT_DIR}/dist/gstreamer-android-${VERSION}.zip"
             warn "No artifact in dist/ (dry-run continues anyway): ${FILE}"
         else
@@ -95,7 +139,7 @@ if [[ -z "$FILE" ]]; then
     fi
 fi
 [[ -f "$FILE" ]] || {
-    if [[ "$DRY_RUN" == true ]]; then
+    if [[ "$DRY_RUN" == true && "$SKIP_BUILD" != true ]]; then
         warn "File not found (dry-run continues anyway): ${FILE}"
         CHECKSUM_FILE="${FILE}.sha256"
     else
@@ -107,7 +151,11 @@ fi
 if [[ -z "${CHECKSUM_FILE:-}" ]]; then
     CHECKSUM_FILE="${FILE}.sha256"
 fi
-if [[ ! -f "$CHECKSUM_FILE" ]]; then
+if [[ "$SKIP_BUILD" == true ]]; then
+    # Never (re)generate or alter the sidecar: the existing zip + sidecar go up
+    # byte-for-byte, or publishing stops here.
+    verify_existing_archive "$FILE" "$CHECKSUM_FILE"
+elif [[ ! -f "$CHECKSUM_FILE" ]]; then
     if [[ "$DRY_RUN" == true && ! -f "$FILE" ]]; then
         warn "Skipping checksum generation in dry-run (no artifact present)."
     elif command -v shasum >/dev/null 2>&1; then
